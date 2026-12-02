@@ -2,8 +2,8 @@
 // sentence; on two screens the day plays by itself (08:00 -> 19:00).
 // Colours, ramps, legends and route styles are the shared ones of common.js, as on the route tool and the city map.
 import { VERSION, nav, baseStyle, getJSON, pmtilesProtocol, COLORS, CLUSTERS, GRID_RAMPS, ATTR, pct, degC, newMap, routeLayers,
-  ROUTE_LAYERS, sidewalkColor, sidewalkLegend, SIDEWALK_WIDTH, rampHTML, rampExpr, UTCI_STOPS } from "./common.js?v=bfe8e58";
-import { createWalk } from "./walk.js?v=bfe8e58";
+  ROUTE_LAYERS, sidewalkColor, sidewalkLegend, SIDEWALK_WIDTH, rampHTML, rampExpr, UTCI_STOPS } from "./common.js?v=a8e771e";
+import { createWalk } from "./walk.js?v=a8e771e";
 
 nav("index.html");
 pmtilesProtocol();
@@ -91,10 +91,10 @@ const sunPct = (p) => pct(p.sun / p.length, 0);
 const fToC = (f) => Math.round(((f - 32) * 5) / 9);
 const day = (iso) => new Date(`${iso}T12:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 const A = heat.air, L = heat.lst;
-set("h-hot", `${A.hottest_f} °F`);
-set("h-hot-cap", `${fToC(A.hottest_f)} °C at the airport on ${day(A.hottest_day)}, the hottest day of the summer`);
+set("h-hot", `${fToC(A.hottest_f)} °C`);
+set("h-hot-cap", `at the airport on ${day(A.hottest_day)}, the hottest day of the summer`);
 set("h-days", A.hot_days);
-set("h-days-cap", `days at ${A.days_at_or_above} °F or above, summer ${A.summer[0].slice(0, 4)}`);
+set("h-days-cap", `days at ${fToC(A.days_at_or_above)} °C or above, summer ${A.summer[0].slice(0, 4)}`);
 $("lst-legend").innerHTML = rampHTML(L.ramp.flatMap(([v, c]) => [L.ramp_c[0] + v * (L.ramp_c[1] - L.ramp_c[0]), c]),
   [[L.ramp_c[0], `${L.ramp_c[0]}`], [L.ramp_c[1], `${L.ramp_c[1]} °C`]], { title: "Ground surface temperature (Landsat)" });
 set("lst-cap", `${day(L.date)}, ${L.time_local}: a median of ${Math.round(L.median_c)} °C.`);
@@ -113,7 +113,7 @@ document.querySelector('[data-legend="heat"]').innerHTML = sidewalkLegend("heat"
 set("ex-label", `${stationName(PERSONA)} · June 24, 15:00`);
 set("ex-short", m(PERSONA.shortest.length)); set("ex-short-cap", `shortest · ${sunPct(PERSONA.shortest)} in the sun`);
 set("ex-cool", m(PERSONA.coolest.length)); set("ex-cool-cap", `shadiest · ${sunPct(PERSONA.coolest)} in the sun`);
-$("ex-detail").innerHTML = `${Math.round(PERSONA.coolest.length - PERSONA.shortest.length)} m more walking, <b>${m(PERSONA.shortest.sun - PERSONA.coolest.sun)}</b> less in the sun.`;
+$("ex-detail").innerHTML = `The shadiest walk gives up a little distance for shade: ${Math.round(PERSONA.coolest.length - PERSONA.shortest.length)} m more walking, <b>${m(PERSONA.shortest.sun - PERSONA.coolest.sun)}</b> less in the sun.`;
 set("s-sun", pct(b6.short_sun_share, 0));
 set("w-noalt", inTen(b7.no_alt_share));
 $("w-detail").innerHTML = `On average the shadiest walk has <b>${pct(b6.sun_red_mean, 1)} less sun</b> for <b>${pct(b6.detour_mean, 1)} more distance</b>.`;
@@ -131,7 +131,7 @@ document.querySelectorAll("[data-grid-legend]").forEach((el) => {
 set("f-drop", `${Math.round(r15.u_sun - (r15.u_bldg + r15.u_tree) / 2)} °C`);
 const vs = H24.filter((r) => r.u_bldg > 38).map((r) => +r.label.slice(5));
 set("hd-from", Math.min(...vs)); set("hd-to", Math.max(...vs));
-$("tr-detail").innerHTML = `The shadiest walk counts tree shade as only half as good. The three sidewalks on the map are a block apart.`;
+$("tr-detail").innerHTML = `Three sidewalks a block apart. The shadiest walk counts tree shade as only half as good; the <b class="cool">coolest walk</b> prices every metre by its UTCI instead.`;
 $("f-meds").innerHTML = `City-wide at 15:00: <b class="sun">${degC(r15.u_sun)}</b> in the sun, <b class="t-bldg">${degC(r15.u_bldg)}</b> in
   building shade, <b class="t-tree">${degC(r15.u_tree)}</b> under trees.`;
 set("ch-du", degC(h10.heat_dutci, 2).replace(" °C", "°C")); set("ch-ext", "−" + pct(h10.heat_extreme_red, 0)); set("ch-det", "+" + pct(h10.heat_detour, 1));
@@ -388,7 +388,8 @@ styleReady.then(() => {
       }
     },
     onEnd: (W) => {
-      $("wk-end").innerHTML = `The coolest walk is <b>${m(W.cool.total - W.short.total)}</b> longer and feels <b class="cool">${degC(W.short.mean_u - W.cool.mean_u)}</b> cooler on average.`;
+      const same = Math.abs(PW.cool.length - PERSONA.coolest.length) < 1;   // the coolest and the shadiest walk take the same streets
+      $("wk-end").innerHTML = `The coolest walk is ${same ? "the same route as the shadiest: " : ""}<b>${m(W.cool.total - W.short.total)}</b> longer, <b class="cool">${degC(W.short.mean_u - W.cool.mean_u)}</b> cooler on average.`;
       $("wk-end").classList.add("on");
     },
   });
@@ -452,7 +453,7 @@ const [[wx0, wy1], , [wx1, wy0]] = story.thermal.wide.corners;
 function heatView(z = 15.3) {
   const lat = (wy0 + wy1) / 2, C = 156543.03 * Math.cos((lat * Math.PI) / 180);
   const mpp = Math.min(story.thermal.wide.size_m[0] / window.innerWidth, story.thermal.wide.size_m[1] / window.innerHeight) * 0.92;
-  return { center: [(wx0 + wx1) / 2, (wy0 + wy1) / 2], zoom: Math.max(z, Math.log2(C / mpp)), padding: { left: 0, top: 0, right: 0, bottom: 0 } };
+  return { center: [(wx0 + wx1) / 2, (wy0 + wy1) / 2], zoom: Math.max(z, Math.log2(C / mpp)), pitch: 0, bearing: 0, padding: { left: 0, top: 0, right: 0, bottom: 0 } };
 }
 const fly = (view) => {                      // centre a view in the part of the screen the text panel leaves free
   const p = document.querySelector(`[data-step="${current}"] .panel`)?.getBoundingClientRect();
@@ -484,8 +485,7 @@ const STEPS = {
     const go = () => { if (current !== "persona") return; fade("ring", true); showPins(true); fly({ center: P0, zoom: 14.4, duration: 2800 }); };
     if (map.getZoom() < 12) setTimeout(go, 1200); else go();
   },
-  sources: () => { scene({ lines: true }); fly({ center: SHADE_AT, zoom: 17, duration: 2600 }); },
-  types: () => { scene({ lines: true, types: true }); fly({ center: SHADE_AT, zoom: 17, duration: 900 }); },
+  sources: () => { scene({ lines: true, types: true }); fly({ center: SHADE_AT, zoom: 17, duration: 2600 }); },
   hours: () => { scene({ lines: true, city: true, t: 0 }); fly({ center: SHADE_AT, zoom: 15.1, duration: 2000 }); playDay(dayHours); },
   example: () => {
     scene({ lines: true, route: true, pins: true }); placeTags(PERSONA, false); hideTags(); draw("example");
@@ -510,7 +510,7 @@ const STEPS = {
     map.fitBounds(b, { padding: { left: panel.right + 50, right: 70, top: 120, bottom: 70 }, duration: 1600, maxZoom: 17 });
     $("wk-end").classList.remove("on");
     const W = walk.play(e);
-    $("wk-head").innerHTML = `On the shortest walk home, <b class="sun">${m(W.short.ext)}</b> are in extreme heat stress. On the coolest, <b class="cool">${m(W.cool.ext)}</b>.`;
+    $("wk-head").innerHTML = `Back to the walk from ${stationName(PERSONA)}: on the shortest, <b class="sun">${m(W.short.ext)}</b> are in extreme heat stress; on the coolest, <b class="cool">${m(W.cool.ext)}</b>.`;
     set("wk-label", `${stationName(PERSONA)} → home · June 24, 15:00`);
   },
   cityheat: () => { scene({ grid: "u_cool" }); fly(CITY); },
@@ -549,7 +549,7 @@ function stopDay() { clearInterval(dayTimer); dayTimer = null; }
 setClock(document.querySelector('[data-step="hours"]'), 8); setClock(document.querySelector('[data-step="heatday"]'), 8); hourChart(8);
 
 // ---- chapters and the scroll controller
-const CHAPTERS = ["The heat", "The shade", "Sun", "Heat", "Indoors", "Your walk"];
+const CHAPTERS = ["Hot afternoons", "Shade", "The shadiest walk", "The coolest walk", "Adding shade"];
 const SECS = [...document.querySelectorAll("section[data-step]")];
 const chap = $("chapters");
 chap.innerHTML = CHAPTERS.map((n, i) => `<button data-c="${i + 1}"><b>${String(i + 1).padStart(2, "0")}</b>${n}<span class="fill"></span></button>`).join("");
